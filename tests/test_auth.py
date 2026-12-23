@@ -1,5 +1,7 @@
 """Tests for authentication behavior."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -13,6 +15,7 @@ from image_gen import __main__
 from image_gen.app import create_app
 from image_gen.auth import is_trusted_proxy
 from image_gen.config import Settings
+from image_gen.middleware import SocketPeerMiddleware
 from image_gen.services.gemini import GeminiResult
 
 VALID_PROMPT = (
@@ -45,7 +48,7 @@ async def _make_auth_client(
                 app.state.provider_registry["gemini"].generate_image = AsyncMock(
                     return_value=mock_result
                 )
-            transport = ASGITransport(app=app, client=(peer, 123))
+            transport = ASGITransport(app=SocketPeerMiddleware(app), client=(peer, 123))
             async with AsyncClient(transport=transport, base_url="http://test") as client:
                 yield client
 
@@ -136,10 +139,11 @@ def test_trusted_proxies_env_is_parsed_and_validated(monkeypatch: pytest.MonkeyP
         Settings()
 
 
-async def test_entrypoint_ignores_forged_forwarded_for(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """X-Forwarded-For must not let a direct client pose as the trusted proxy."""
+@asynccontextmanager
+async def _entrypoint_client(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, peer: str
+) -> AsyncIterator[AsyncClient]:
+    """Client for the app as uvicorn would build it from the entrypoint's arguments."""
     monkeypatch.setenv("FORWARDED_ALLOW_IPS", "*")
     monkeypatch.setenv("IMAGEGEN_GOOGLE_API_KEY", "test-key")
     monkeypatch.setenv("IMAGEGEN_AUTH_ENABLED", "true")
@@ -148,15 +152,50 @@ async def test_entrypoint_ignores_forged_forwarded_for(
     with patch("image_gen.__main__.uvicorn.run") as run:
         __main__.main()
 
-    # Build the app exactly as uvicorn would from the entrypoint's arguments.
     config = uvicorn.Config(*run.call_args.args, **run.call_args.kwargs)
     config.load()
     with patch("image_gen.services.gemini.genai.Client", return_value=MagicMock()):
         async with LifespanManager(run.call_args.args[0]):
-            transport = ASGITransport(app=config.loaded_app, client=("203.0.113.9", 123))
+            transport = ASGITransport(app=config.loaded_app, client=(peer, 123))
             async with AsyncClient(transport=transport, base_url="http://test") as client:
-                resp = await client.get(
-                    "/api/images",
-                    headers={"Remote-User": "admin", "X-Forwarded-For": "172.20.0.5"},
-                )
+                yield client
+
+
+async def test_entrypoint_ignores_forged_forwarded_for(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """X-Forwarded-For must not let a direct client pose as the trusted proxy."""
+    async with _entrypoint_client(tmp_path, monkeypatch, "203.0.113.9") as client:
+        resp = await client.get(
+            "/api/images", headers={"Remote-User": "admin", "X-Forwarded-For": "172.20.0.5"}
+        )
+    assert resp.status_code == 401
+
+
+async def test_entrypoint_trusts_proxy_and_keeps_forwarded_scheme(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A proxy's X-Forwarded-For must not hide it, and X-Forwarded-Proto still applies.
+
+    The /mcp Origin guard needs the public scheme to recognize same-origin requests.
+    """
+    forwarded = {"X-Forwarded-For": "203.0.113.9", "X-Forwarded-Proto": "https"}
+    async with _entrypoint_client(tmp_path, monkeypatch, "172.20.0.5") as client:
+        api = await client.get("/api/images", headers={"Remote-User": "alice", **forwarded})
+        ui = await client.get("/ui", headers=forwarded)
+    assert api.status_code == 200
+    assert ui.headers["location"] == "https://test/ui/"
+
+
+async def test_remote_user_is_rejected_when_socket_peer_was_not_recorded(tmp_path: Path) -> None:
+    settings = Settings(
+        google_api_key="test-key", trusted_proxies=["127.0.0.1"], data_dir=tmp_path / "data"
+    )
+    with patch("image_gen.services.gemini.genai.Client", return_value=MagicMock()):
+        app = create_app(settings)
+        async with (
+            LifespanManager(app),
+            AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client,
+        ):
+            resp = await client.get("/api/images", headers={"Remote-User": "alice"})
     assert resp.status_code == 401

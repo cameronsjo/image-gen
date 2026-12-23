@@ -154,9 +154,14 @@ it saw. `/mcp` (JWT), `/health`, `/ready` and `/ui` are unaffected.
   address over a whole container subnet, and never list a range that clients share.
 - The proxy must overwrite or strip `Remote-User`, `Remote-Name`, `Remote-Email` and
   `Remote-Groups` from client requests.
-- The check uses the socket address. Start the server with `python -m image_gen` (the
-  image's entrypoint), which ignores `X-Forwarded-For` and `X-Forwarded-Proto`, and
-  `FORWARDED_ALLOW_IPS` along with them. Other launchers may let a client forge its address.
+- The check uses the connecting socket's address, never `X-Forwarded-For`. Start the
+  server with `python -m image_gen` (the image's entrypoint); under another launcher
+  every `Remote-User` request is rejected.
+- Before trusting an address from the log, confirm that it belongs only to the proxy.
+  The log also shows clients that forge the header, and with a published container port
+  it can show a gateway address that direct clients share.
+- An empty string, a bare IP, or a hostname is not valid and stops startup. Use `[]` for
+  an empty list.
 
 ## MCP Tools
 

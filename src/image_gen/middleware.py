@@ -18,6 +18,26 @@ logger = structlog.get_logger()
 _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 
 
+# Scope key holding the connecting socket's address, untouched by proxy headers.
+SOCKET_PEER_KEY = "image_gen.socket_peer"
+
+
+class SocketPeerMiddleware:
+    """Record the connecting address before proxy headers can rewrite it.
+
+    Must wrap ``ProxyHeadersMiddleware``. ``auth.py`` rejects Remote-User when the
+    key is missing, so running the app without this middleware fails closed.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        client = scope.get("client")
+        scope[SOCKET_PEER_KEY] = client[0] if client else None
+        await self.app(scope, receive, send)
+
+
 class MCPHostStatusMiddleware:
     """Expose the SDK's rejected-Host status (421) as the required HTTP 403.
 

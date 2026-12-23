@@ -15,6 +15,8 @@ import structlog
 from fastapi import HTTPException, Request
 from pydantic import IPvAnyNetwork
 
+from image_gen.middleware import SOCKET_PEER_KEY
+
 logger = structlog.get_logger()
 
 # Headers set by Authelia forward-auth
@@ -71,7 +73,7 @@ async def get_current_user(request: Request) -> AuthenticatedUser:
 
     # Try forward-auth headers (REST path behind Traefik)
     user_id = request.headers.get(HEADER_USER)
-    peer = request.client.host if request.client else None
+    peer = request.scope.get(SOCKET_PEER_KEY)
     if user_id and is_trusted_proxy(peer, settings.trusted_proxies):
         groups_raw = request.headers.get(HEADER_GROUPS, "")
         user = AuthenticatedUser(
