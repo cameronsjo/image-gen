@@ -13,8 +13,8 @@ of whether to adopt tracing across the service or to decide against it for now
 
 What exists today:
 
-- `RequestIDMiddleware` binds a `request_id` to structlog's context variables, so the log
-  lines written while handling a request share one ID. The ID is returned in the
+- `RequestIDMiddleware` binds a `request_id` to structlog's context variables, so the
+  structlog lines written while handling a request share one ID. The ID is returned in the
   `X-Request-ID` response header.
 - `opentelemetry-api` is in `uv.lock` only because `fastmcp` and `mcp` depend on it. The
   project declares no OpenTelemetry SDK or exporter, so image-gen exports no spans.
@@ -48,6 +48,8 @@ Start from these constraints:
 - Instrument the whole path together: HTTP requests, `generate_image`, database, and storage.
 - Keep it off by default, enabled only when an exporter endpoint is configured.
 - Never put prompts, tokens, API keys, or image data in span attributes.
+- `fastmcp` already creates its own MCP spans, which do nothing until an SDK is configured.
+  Adding an SDK turns them on, so check what they record against the rule above.
 
 ## Alternatives considered
 
