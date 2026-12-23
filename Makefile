@@ -55,7 +55,7 @@ format-check:
 .PHONY: audit
 audit:
 	uv export --quiet --locked --all-extras --all-groups --no-emit-project --output-file .audit-requirements.txt
-	uvx pip-audit@2.10.1 --disable-pip --require-hashes -r .audit-requirements.txt
+	uvx --python 3.12 pip-audit@2.10.1 --strict --disable-pip --require-hashes -r .audit-requirements.txt
 
 ## Utilities
 
