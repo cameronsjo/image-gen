@@ -16,6 +16,7 @@ from httpx import ASGITransport, AsyncClient
 
 from image_gen.app import create_app
 from image_gen.config import Settings
+from image_gen.middleware import SocketPeerMiddleware
 from image_gen.services.provider import ProviderResult
 
 VALID_PROMPT = (
@@ -42,6 +43,7 @@ async def auth_client(tmp_path: Path) -> AsyncIterator[AsyncClient]:
     settings = Settings(
         google_api_key="test-key",
         auth_enabled=True,
+        trusted_proxies=["127.0.0.1"],
         data_dir=tmp_path / "data",
     )
     result = ProviderResult(image_data=PNG_BYTES, mime_type="image/png")
@@ -49,7 +51,7 @@ async def auth_client(tmp_path: Path) -> AsyncIterator[AsyncClient]:
         app = create_app(settings)
         async with LifespanManager(app):
             app.state.provider_registry["gemini"].generate_image = AsyncMock(return_value=result)
-            transport = ASGITransport(app=app)
+            transport = ASGITransport(app=SocketPeerMiddleware(app))
             async with AsyncClient(transport=transport, base_url="http://test") as client:
                 yield client
 

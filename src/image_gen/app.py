@@ -140,6 +140,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
 
+    if settings.auth_enabled and not settings.trusted_proxies:
+        logger.warning(
+            "IMAGEGEN_TRUSTED_PROXIES is empty: every authenticated REST request will get 401"
+        )
+
     # Store settings for lifespan access
     app.state.settings = settings
 
