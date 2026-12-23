@@ -42,6 +42,7 @@ async def auth_client(tmp_path: Path) -> AsyncIterator[AsyncClient]:
     settings = Settings(
         google_api_key="test-key",
         auth_enabled=True,
+        trusted_proxies=["127.0.0.1"],
         data_dir=tmp_path / "data",
     )
     result = ProviderResult(image_data=PNG_BYTES, mime_type="image/png")

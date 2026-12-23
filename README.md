@@ -98,6 +98,7 @@ All settings use the `IMAGEGEN_` prefix:
 | `IMAGEGEN_PORT` | `8000` | HTTP server port |
 | `IMAGEGEN_DATA_DIR` | `/app/data` | Base directory for image storage |
 | `IMAGEGEN_AUTH_ENABLED` | `true` | Enable OIDC/forward-auth |
+| `IMAGEGEN_TRUSTED_PROXIES` | `[]` | Proxy IPs/CIDRs (JSON array) allowed to set `Remote-User`; see [REST authentication](#rest-authentication) |
 | `IMAGEGEN_OIDC_ISSUER` | `https://auth.sjo.lol` | OIDC issuer URL |
 | `IMAGEGEN_LOG_LEVEL` | `INFO` | Log level |
 
@@ -133,6 +134,29 @@ gh attestation verify oci://ghcr.io/cameronsjo/image-gen:latest \
 | `GET` | `/api/images/{id}` | Yes | Get generation metadata |
 | `GET` | `/api/images/{id}/file` | Yes | Download generated image |
 | `POST` | `/mcp` | JWT | MCP server (Streamable HTTP) |
+
+### REST authentication
+
+With `IMAGEGEN_AUTH_ENABLED=true`, REST callers are identified by the `Remote-User`
+header that the forward-auth proxy sets. The header is accepted only when the
+connecting address is in `IMAGEGEN_TRUSTED_PROXIES`, a JSON array of IPs or CIDRs:
+
+```bash
+IMAGEGEN_TRUSTED_PROXIES='["172.20.0.5"]'
+```
+
+**Breaking upgrade:** the default is empty, which trusts no one. A deployment behind a
+proxy must set this before upgrading, or every `/api` request returns HTTP 401. The log
+line `Remote-User rejected: peer is not in IMAGEGEN_TRUSTED_PROXIES` names the address
+it saw. `/mcp` (JWT), `/health`, `/ready` and `/ui` are unaffected.
+
+- Anything inside a listed range can act as any user. Prefer the proxy's own fixed
+  address over a whole container subnet, and never list a range that clients share.
+- The proxy must overwrite or strip `Remote-User`, `Remote-Name`, `Remote-Email` and
+  `Remote-Groups` from client requests.
+- The check uses the socket address. Start the server with `python -m image_gen` (the
+  image's entrypoint), which ignores `X-Forwarded-For` and `X-Forwarded-Proto`, and
+  `FORWARDED_ALLOW_IPS` along with them. Other launchers may let a client forge its address.
 
 ## MCP Tools
 
