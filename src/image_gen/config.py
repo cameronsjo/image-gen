@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from pydantic import Field, computed_field
+from pydantic import Field, IPvAnyNetwork, computed_field
 from pydantic_settings import BaseSettings
 
 from image_gen.models import ProviderName
@@ -59,6 +59,13 @@ class Settings(BaseSettings):
 
     # Auth
     auth_enabled: bool = Field(default=True, description="Enable authentication")
+    trusted_proxies: list[IPvAnyNetwork] = Field(
+        default_factory=list,
+        description=(
+            "Proxy addresses allowed to assert Remote-User on REST requests "
+            "(JSON array of IPs/CIDRs; empty trusts no one)"
+        ),
+    )
     oidc_issuer: str = Field(default="https://auth.sjo.lol", description="OIDC issuer URL")
     oidc_client_id: str = Field(default="image-gen", description="OIDC client identifier")
 
