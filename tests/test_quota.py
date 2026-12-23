@@ -8,6 +8,7 @@ exceeds capacity.
 
 import asyncio
 import multiprocessing
+import sqlite3
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from multiprocessing.synchronize import Barrier
@@ -17,7 +18,7 @@ import aiosqlite
 import pytest
 
 from image_gen.config import Settings
-from image_gen.db import engine, migrations
+from image_gen.db import engine, migrations, repository
 from image_gen.services.quota import QuotaService
 
 
@@ -231,3 +232,43 @@ async def test_denied_consume_releases_the_write_lock(
     svc = QuotaService(db, _settings(tmp_path, max_tokens=0, refill_rate=0.0))
     assert await svc.consume_token("u") is False
     assert db.in_transaction is False
+
+
+async def test_consume_does_not_break_other_commits_on_the_shared_connection(
+    db: aiosqlite.Connection, tmp_path: Path
+) -> None:
+    """Requests share one connection, so a commit can land in the middle of a consume."""
+    svc = QuotaService(db, _settings(tmp_path, max_tokens=1000, refill_rate=0.0))
+
+    async def request(index: int) -> None:
+        await asyncio.sleep(index * 0.0005)
+        assert await svc.consume_token("u")
+        await repository.create_generation(
+            db, user_id="u", name="n", prompt="p", aspect_ratio="1:1", resolution="1K"
+        )
+
+    await asyncio.gather(*(request(i) for i in range(400)))
+
+
+async def test_lock_timeout_does_not_leave_the_connection_unable_to_write(tmp_path: Path) -> None:
+    db_path = tmp_path / "shared.db"
+    conn, other = await engine.connect(db_path), await engine.connect(db_path)
+    try:
+        await migrations.run_migrations(conn)
+        await conn.execute("PRAGMA busy_timeout=50")
+        svc = QuotaService(conn, _settings(tmp_path, max_tokens=5, refill_rate=0.0))
+        assert await svc.consume_token("u") is True
+
+        await other.execute("BEGIN IMMEDIATE")
+        with pytest.raises(sqlite3.OperationalError, match="locked"):
+            await svc.consume_token("u")
+        assert conn.in_transaction is False
+        await svc.get_status("u")
+        await other.execute("UPDATE quota_buckets SET tokens = 3")
+        await other.commit()
+
+        assert await svc.consume_token("u") is True
+        assert (await svc.get_status("u")).remaining_tokens == 2.0
+    finally:
+        await conn.close()
+        await other.close()

@@ -64,12 +64,14 @@ class QuotaService:
         # INSERT OR IGNORE so a first-touch race (e.g. get_status racing
         # consume_token for a brand-new user) can't hit the PK and raise
         # IntegrityError. Re-read afterwards in case a concurrent caller won.
-        await self._db.execute(
-            "INSERT OR IGNORE INTO quota_buckets (user_id, tokens, last_refill_at) "
-            "VALUES (?, ?, ?)",
-            (user_id, float(self._max_tokens), now.isoformat()),
-        )
-        await self._db.commit()
+        try:
+            await self._db.execute(
+                "INSERT OR IGNORE INTO quota_buckets (user_id, tokens, last_refill_at) "
+                "VALUES (?, ?, ?)",
+                (user_id, float(self._max_tokens), now.isoformat()),
+            )
+        finally:
+            await self._db.commit()  # see consume_token
         cursor = await self._db.execute(
             "SELECT tokens, last_refill_at FROM quota_buckets WHERE user_id = ?",
             (user_id,),
@@ -93,20 +95,29 @@ class QuotaService:
         # Seeds the row for a new user; the values read here are used only for logging.
         tokens, last_refill = await self._get_or_create_bucket(user_id)
 
-        cursor = await self._db.execute(
-            _CONSUME_SQL,
-            {
-                "user_id": user_id,
-                "now": datetime.now(UTC).isoformat(),
-                "max_tokens": self._max_tokens,
-                "refill_rate": self._refill_rate,
-            },
-        )
-        row = await cursor.fetchone()
-        # Commit on denial too: an UPDATE that matches no row still holds the write lock.
-        await self._db.commit()
+        try:
+            # execute_fetchall, not execute + fetchone: a RETURNING statement stays active
+            # until it is fetched, and every other coroutine's commit on this shared
+            # connection would fail in between.
+            rows = list(
+                await self._db.execute_fetchall(
+                    _CONSUME_SQL,
+                    {
+                        "user_id": user_id,
+                        "now": datetime.now(UTC).isoformat(),
+                        "max_tokens": self._max_tokens,
+                        "refill_rate": self._refill_rate,
+                    },
+                )
+            )
+        finally:
+            # Commit even when no row matched, which still takes the write lock, or when
+            # the UPDATE failed. sqlite3 has already issued BEGIN by then, and leaving it
+            # open would pin an old snapshot that makes every later write fail. A rollback
+            # would discard writes other coroutines have pending on this connection.
+            await self._db.commit()
 
-        if row is None:
+        if not rows:
             tokens, _now = self._refill(tokens, last_refill)
             logger.warning(
                 "Quota exceeded",
@@ -119,7 +130,7 @@ class QuotaService:
         logger.info(
             "Quota token consumed",
             user_id=user_id,
-            remaining=row["tokens"],
+            remaining=rows[0]["tokens"],
             max_tokens=self._max_tokens,
         )
         return True
