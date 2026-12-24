@@ -32,3 +32,17 @@ jobs:
 
       - name: Test
         run: uv run pytest --cov=src --cov-report=term-missing --cov-fail-under=70
+
+  # Separate from `test` so a newly published advisory does not hide test results.
+  audit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Audit locked dependencies
+        run: make audit

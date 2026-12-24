@@ -108,3 +108,4 @@ output/
 
 # Runtime data (local dev SQLite DB + generated image store)
 data/
+.audit-requirements.txt
