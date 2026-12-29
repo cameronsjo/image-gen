@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.3.0](https://github.com/cameronsjo/image-gen/compare/v0.2.0...v0.3.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* **auth:** deployments behind a forward-auth proxy must set IMAGEGEN_TRUSTED_PROXIES to a JSON array of proxy IPs or CIDRs, for example ["172.20.0.5"]. Until then every /api request returns 401.
+
+### Bug Fixes
+
+* **auth:** accept Remote-User only from trusted proxies ([c8fa6c6](https://github.com/cameronsjo/image-gen/commit/c8fa6c6bc4b8cd14e8d11fdf6a39a66bc8ea45ea))
+* **auth:** keep X-Forwarded-Proto while checking the socket peer ([1be8f23](https://github.com/cameronsjo/image-gen/commit/1be8f231a9c6202b6dc0d02f9ca7caa49d21ebd1))
+* **quota:** do not disturb other work on the shared connection ([55ff5f8](https://github.com/cameronsjo/image-gen/commit/55ff5f8e4bee40f36bc6098de8d396d88f698907))
+* **quota:** make refill and decrement atomic in SQL ([1d9fd32](https://github.com/cameronsjo/image-gen/commit/1d9fd323ef109907fc16d005109222cc48cbcc9c))
+* **quota:** make refill and decrement atomic in SQL ([9d89f24](https://github.com/cameronsjo/image-gen/commit/9d89f24eb0ca16160419e989a28023e9d09baffa))
+
+
+### Documentation
+
+* **adr:** defer OpenTelemetry tracing ([da749dd](https://github.com/cameronsjo/image-gen/commit/da749dd697e201e3b0a4391f6116a6b7024a0e07))
+* **adr:** defer OpenTelemetry tracing ([f521b43](https://github.com/cameronsjo/image-gen/commit/f521b438e95abc6763faf185c42cf3f84c2992fd))
+* **adr:** note the spans fastmcp would emit once an SDK exists ([00494e0](https://github.com/cameronsjo/image-gen/commit/00494e07ef5fcf1601a50b4b1b85d2f236465ea8))
+
 ## [0.2.0](https://github.com/cameronsjo/image-gen/compare/v0.1.8...v0.2.0) (2026-10-16)
 
 
