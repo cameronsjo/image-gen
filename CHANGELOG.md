@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.1](https://github.com/cameronsjo/image-gen/compare/v0.3.0...v0.3.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **ci:** keep image-gen's version in uv.lock in step with releases ([25b37fc](https://github.com/cameronsjo/image-gen/commit/25b37fc5bced76b9e690f844befaedce4d052df4))
+* **ci:** keep the version in uv.lock in step with releases ([0c91106](https://github.com/cameronsjo/image-gen/commit/0c91106faafac335f4b81cc80a98676ab293cb00))
+
 ## [0.3.0](https://github.com/cameronsjo/image-gen/compare/v0.2.0...v0.3.0) (2026-12-24)
 
 
